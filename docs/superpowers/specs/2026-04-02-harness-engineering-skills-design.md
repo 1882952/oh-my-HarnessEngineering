@@ -1,7 +1,7 @@
 # Harness Engineering Skills 设计文档
 
 > **日期**: 2026-04-02
-> **状态**: 已确认
+> **状态**: 设计评审中
 > **目标**: 将 Harness Engineering 方法论转化为独立可安装的 Claude Code skill pack
 
 ---
@@ -47,17 +47,24 @@ harness-engineering/
   .claude-plugin/
     plugin.json                    # name: "harness-engineering", version
   hooks/
-    hooks.json                     # SessionStart → 注入 using-harness
-    session-start                  # 注入 using-harness SKILL.md
+    hooks.json                     # SessionStart → 注入 using-harness（可选，受 bug #16538 影响）
+    session-start                  # 输出 using-harness SKILL.md 内容的 shell 脚本
   skills/
     using-harness/
       SKILL.md                     # 元技能：技能发现与调用规则
     define/
       SKILL.md                     # 六维评审 + 可行性验证
+      PRD-template.md              # PRD 模板参考
+      feasibility-template.md     # 可行性报告模板参考
     constrain/
       SKILL.md                     # 技术选型 + 架构 + 上下文基建
+      ADR-template.md              # ADR 模板参考
+      AGENTS-template.md           # AGENTS.md 模板参考
+      ARCHITECTURE-template.md     # 架构文档模板参考
+      coding-standards-template.md # 编码规范模板参考
     feature-cycle/
       SKILL.md                     # 特性级 DCEVE 完整循环
+      execution-plan-template.md   # 执行计划模板参考
     task-session/
       SKILL.md                     # 任务级 DCEVE：结构化会话控制
       task-prompt-template.md      # 任务提示词模板
@@ -95,7 +102,20 @@ harness-engineering/
 
 ### 4.1 using-harness（元技能）
 
-**触发条件**: 每次会话启动时通过 SessionStart hook 自动注入
+**触发条件**: 会话启动时自动注入（见下方注入机制说明）
+
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: using-harness
+description: Use when starting any conversation with a project that uses Harness Engineering methodology - establishes how to find and use harness skills, requires Skill tool invocation before any response
+---
+```
+
+**注入机制**（双保险设计）:
+
+1. **主路径**：通过 `description` 自动发现。`using-harness` 的 description 覆盖常见触发词（"做项目"、"写需求"、"技术选型"等），ClaCode 的 skill 匹配机制会自动加载。
+2. **增强路径**：通过 SessionStart hook 注入。定义 `hooks/hooks.json` 和 `hooks/session-start` 脚本。**已知限制**：Claude Code 存在 SessionStart hook 的 `additionalContext` 未正确传递给 Claude 的 bug（参考 issue #16538）。因此 hook 作为可选增强，不作为唯一依赖。
 
 **核心内容**:
 
@@ -109,12 +129,9 @@ harness-engineering/
 
 3. **项目分级适配**（见 3.3）
 
-4. **与 superpowers 的可选集成声明**
-   - feature-cycle 可链入 `superpowers:test-driven-development`
-   - verify 可链入 `superpowers:verification-before-completion`
-   - evolve 可链入 `superpowers:requesting-code-review`
+4. **与 superpowers 的可选集成声明**（见第 6 节）
 
-5. **反合理化表**
+5. **反合理化表**（仅在用户明确试图跳过步骤时引用，不要主动说教）
 
 | 念头 | 现实 |
 |------|------|
@@ -123,30 +140,51 @@ harness-engineering/
 | "我记住了流程，不用 skill" | 方法论的核心原则就是 P4：机械化优于自觉 |
 | "架构文档太浪费时间" | P2：约束即杠杆。没有棋盘的棋手无从落子 |
 
+6. **流程顺序保护**（建议性执行）
+   - 顺序规则：define → constrain → feature-cycle → task-session → verify → evolve
+   - 当用户试图乱序调用时（如未完成 define 就要求 constrain），提醒用户先完成前置步骤
+   - 这是建议性约束（基于 skill 指令），不是硬性阻断（Claude Code 无此机制）
+
 ---
 
 ### 4.2 define
+
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: define
+description: Use when starting a new project or feature and requirements are not yet defined, or when user says "我要做/开发/构建" without a PRD. Guides six-dimension requirement review and feasibility validation.
+---
+```
 
 **触发条件**: 用户说"我要做/开发/构建一个项目/功能"时，或需求未定义就准备写代码时
 
 **流程**:
 
 ```
-1. 项目分级判断（4条规则）→ 确定项目级别 T1/T2/T3
-2. 六维评审引导（逐一维度提问，每次只问一个）
+Step 0: 项目分级判断
+   - 自动询问 4 条分级规则，确定项目级别 T1/T2/T3
+   - 根据级别决定后续步骤的执行深度
+
+Step 1: 六维评审引导（逐一维度提问，每次只问一个）
    - 用户维度：谁在用？什么场景？使用频率？
    - 功能维度：核心流程？分支流程？异常流程？
    - 数据维度：输入输出？数据量级？持久化？格式？
    - 约束维度：性能底线？兼容性？安全？法规？
    - 边界维度：极端输入？并发？网络异常？降级？
    - 依赖维度：外部服务？模块关联？不可控依赖？
-3. 产出 PRD.md → docs/requirements/PRD.md
-4. 可行性验证（T1 跳过此步骤）
+   T1 简化：只做用户、功能、数据三维
+
+Step 2: 产出 PRD.md → docs/requirements/PRD.md
+
+Step 3: 可行性验证（T1 跳过此步骤）
    - 约束声明：前提条件 + 技术假设 + 已知限制 + 潜在风险 + 信心级别
    - 技术探针 (Spike)：最小代码验证可行性
    - 备选方案 (Plan B)：切换触发条件 + 备选方案
-5. 产出 feasibility.md → docs/requirements/feasibility.md
-6. 门控检查：六维无待定，Spike 全部完成
+
+Step 4: 产出 feasibility.md → docs/requirements/feasibility.md
+
+Step 5: 门控检查：六维无待定，Spike 全部完成
 ```
 
 **T1 简化模式**: 跳过 Spike 和 Plan B，只做核心三维（用户、功能、数据）的快速评审。
@@ -160,6 +198,14 @@ harness-engineering/
 ---
 
 ### 4.3 constrain
+
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: constrain
+description: Use after define is complete, or when user asks to choose tech stack, design architecture, or scaffold a project. Guides tech selection (ADR), architecture design, and context infrastructure setup.
+---
+```
 
 **触发条件**: define 完成后，或用户说"选技术栈/做架构/搭建项目"时
 
@@ -201,7 +247,19 @@ harness-engineering/
 
 ### 4.4 feature-cycle（特性级 DCEVE）
 
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: feature-cycle
+description: Use when developing or implementing a specific feature module. Orchestrates the full feature-level DCEVE cycle: spec → constraints → task decomposition → task delegation → acceptance.
+---
+```
+
 **触发条件**: 用户说"开发/实现某个功能模块"时，或 constrain 完成后按模块推进时
+
+**角色**: 编排者——不做编码，只分解任务、引导 task-session 流程、做验收
+
+**关于 task-session 协调的说明**: feature-cycle 通过 SKILL.md 内的指令引导 Claude 按 task-session 的流程执行每个原子任务。这不是程序化的 skill 调用，而是通过指令让 Claude 遵循 task-session 的结构化流程（结构化任务描述 → 三条铁律 → 渐进式生成 → 即时验证）。task-session 的流程指引被内联到 feature-cycle 中，同时 task-session 也可以被用户独立调用。
 
 **角色**: 编排者——不做编码，只分解任务、协调 task-session、做验收
 
@@ -237,6 +295,14 @@ harness-engineering/
 ---
 
 ### 4.5 task-session（任务级 DCEVE）
+
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: task-session
+description: Use at the start of every AI coding session for a specific task. Provides structured task definition, three iron rules, incremental generation guidance, and instant verification checklist.
+---
+```
 
 **触发条件**: 每次 AI 会话开始一个具体编码任务时
 
@@ -289,6 +355,14 @@ harness-engineering/
 
 ### 4.6 verify（分级验证）
 
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: verify
+description: Use when a feature module or entire project is complete and needs acceptance testing, or when user says "验收/检查/测试". Runs tiered verification matrix (T1/T2/T3).
+---
+```
+
 **触发条件**: 一个功能模块或整个项目完成后，或用户说"验收/检查/测试"时
 
 **分级验证矩阵**:
@@ -319,6 +393,14 @@ harness-engineering/
 ---
 
 ### 4.7 evolve（持续进化）
+
+**SKILL.md Frontmatter**:
+```yaml
+---
+name: evolve
+description: Use after completing feature modules or milestones, or when user says "复盘/清理/更新文档". Performs doc sync, rule evolution, tech debt cleanup, and methodology review.
+---
+```
 
 **触发条件**: 功能模块完成后、里程碑后，或用户说"复盘/清理/更新文档"时
 
@@ -368,28 +450,52 @@ harness-engineering/
 | `task-prompt-template.md` | `task-session/task-prompt-template.md` | 每个 task-session 都需要引用 |
 | `verify-checklist-template.md` | `verify/verify-checklists.md` | verify skill 的核心执行工具 |
 
-### 由 skill 引导生成的模板
+### 由 skill 引导生成的模板（以参考文件形式包含在 skill 目录中）
 
-| 原始模板 | 由哪个 Skill 引导 | 产出位置 |
-|---------|-----------------|---------|
-| `PRD-template.md` | define | `docs/requirements/PRD.md` |
-| `feasibility-template.md` | define | `docs/requirements/feasibility.md` |
-| `ADR-template.md` | constrain | `docs/architecture/tech-decisions/ADR-*.md` |
-| `AGENTS-template.md` | constrain | `AGENTS.md` |
-| `ARCHITECTURE-template.md` | constrain | `ARCHITECTURE.md` |
-| `coding-standards-template.md` | constrain | `docs/standards/` |
-| `execution-plan-template.md` | feature-cycle | `docs/plans/active/` |
+| 原始模板 | skill 目录中的参考文件 | 由哪个 Skill 引导 | 产出位置 |
+|---------|--------------------|-----------------|---------|
+| `PRD-template.md` | `define/PRD-template.md` | define | `docs/requirements/PRD.md` |
+| `feasibility-template.md` | `define/feasibility-template.md` | define | `docs/requirements/feasibility.md` |
+| `ADR-template.md` | `constrain/ADR-template.md` | constrain | `docs/architecture/tech-decisions/ADR-*.md` |
+| `AGENTS-template.md` | `constrain/AGENTS-template.md` | constrain | `AGENTS.md` |
+| `ARCHITECTURE-template.md` | `constrain/ARCHITECTURE-template.md` | constrain | `ARCHITECTURE.md` |
+| `coding-standards-template.md` | `constrain/coding-standards-template.md` | constrain | `docs/standards/` |
+| `execution-plan-template.md` | `feature-cycle/execution-plan-template.md` | feature-cycle | `docs/plans/active/` |
 
-**设计原则**: skill 不直接复制模板文件，而是在对话中引导 AI 按模板结构生成内容。模板的核心结构被编码进了 skill 的流程指令中。
+**设计原则**: 模板以参考文件形式存在于 skill 目录中。skill 在引导 AI 生成内容时引用这些参考文件的结构，但最终产出是 AI 根据项目实际情况定制的文档，不是简单复制模板。实现者不需要回溯 METHODOLOGY.md 即可完成实现。
 
 ---
 
 ## 6. 与 Superpowers 的可选集成点
 
-| Harness Skill | 可链入的 Superpowers Skill | 时机 | 性质 |
-|--------------|--------------------------|------|------|
-| feature-cycle | test-driven-development | Feature-Execute 阶段 | 可选 |
-| verify | verification-before-completion | 执行验证时 | 可选 |
-| evolve | requesting-code-review | 债务清理/复盘时 | 可选 |
+**集成机制说明**: Claude Code 插件间没有程序化的 skill 调用接口。集成通过 **指令引导** 实现——在 Harness skill 的 SKILL.md 中写明"如果已安装 superpowers 插件，建议在 X 阶段考虑使用 Y skill"。Claude 根据指令决定是否实际调用，用户也可以通过 slash command 手动触发。
 
-在 `using-harness` 元技能中声明这些可选链入点，但不做强制依赖。用户不安装 superpowers 也能完整使用 Harness Engineering skill pack 的全部功能。
+| Harness Skill | 可建议的 Superpowers Skill | 时机 | 性质 |
+|--------------|--------------------------|------|------|
+| feature-cycle | test-driven-development | Feature-Execute 阶段 | 可选建议 |
+| verify | verification-before-completion | 执行验证时 | 可选建议 |
+| evolve | requesting-code-review | 债务清理/复盘时 | 可选建议 |
+
+用户不安装 superpowers 也能完整使用 Harness Engineering skill pack 的全部功能。
+
+---
+
+## 7. 已知限制与设计决策
+
+### 7.1 SessionStart Hook Bug
+
+Claude Code 存在已确认的 bug（issue #16538）：插件定义的 SessionStart hook 执行成功，但 `additionalContext` 输出不会传递给 Claude。
+
+**应对方案**: `using-harness` 的注入不依赖 hook 作为唯一路径。主要通过 `description` 的丰富描述实现 skill 自动发现。hook 作为可选增强——bug 修复后用户体验会更好，但不影响核心功能。
+
+### 7.2 流程顺序执行
+
+Claude Code skills 是基于提示的指令系统，没有硬性的流程顺序强制机制。
+
+**应对方案**: 在 `using-harness` 和每个 skill 的前置条件中声明建议性顺序。当用户试图乱序调用时，Claude 会提醒但不会阻断。
+
+### 7.3 Skill 间协调
+
+`feature-cycle` 需要"调用" `task-session`，但 Claude Code 没有程序化的 skill 间调用 API。
+
+**应对方案**: `feature-cycle` 将 task-session 的核心流程（结构化任务描述、三条铁律、渐进式生成、即时验证）内联到自己的 SKILL.md 中作为执行指引。`task-session` 作为独立 skill 也可以被用户直接调用。两者共享相同的流程逻辑，但 `feature-cycle` 额外包含编排逻辑（任务分解、依赖排序、整体验收）。
