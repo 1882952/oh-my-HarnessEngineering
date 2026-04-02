@@ -1,0 +1,13 @@
+#!/bin/bash
+# SessionStart hook for Harness Engineering skill pack
+# Injects using-harness SKILL.md content into every session
+# Note: As of Claude Code issue #16538, plugin SessionStart hook additionalContext
+# may not be surfaced to Claude. This hook serves as an optional enhancement;
+# primary skill discovery works via description matching.
+
+SKILL_FILE="${plugin_dir}/skills/using-harness/SKILL.md"
+
+if [ -f "$SKILL_FILE" ]; then
+  # Strip YAML frontmatter and output the skill content
+  sed '/^---$/,/^---$/d' "$SKILL_FILE"
+fi
