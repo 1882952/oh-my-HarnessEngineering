@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "bash ${plugin_dir}/hooks/session-start"
+        "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start"
       }
     ]
   }

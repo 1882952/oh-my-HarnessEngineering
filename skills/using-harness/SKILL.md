@@ -48,6 +48,25 @@ define → constrain → feature-cycle → task-session → verify → evolve
 
 When a user attempts to invoke a skill out of order (e.g., constrain before define), gently suggest completing the prerequisite step first. This is advisory, not blocking — the user always has final say.
 
+## Platform Adaptation
+
+Skills are platform-agnostic. Adapt tool usage based on your current platform:
+
+**Claude Code / Cursor:** Use the `Skill` tool to invoke skills. Slash commands like `/define` work natively.
+
+**Copilot CLI:** Use the `skill` tool. Skills are auto-discovered from installed plugins.
+
+**Gemini CLI:** Skills activate via the `activate_skill` tool. Gemini loads skill metadata at session start and activates full content on demand.
+
+**Codex:** Skills are discovered from `~/.agents/skills/`. Invoke by mentioning the skill name or when the task matches a skill's description.
+
+**OpenCode:** Use OpenCode's native `skill` tool to list and load skills (e.g., `use skill tool to load harness-engineering/define`).
+
+When skills reference tools you don't have, substitute platform equivalents:
+- `TodoWrite` → `todowrite` (OpenCode) / platform equivalent
+- `Task` with subagents → platform's subagent system
+- `Read`, `Write`, `Edit`, `Bash` → your native file/shell tools
+
 ## Relationship with Superpowers
 
 If the user has the superpowers plugin installed, Harness and Superpowers work as complementary layers:
