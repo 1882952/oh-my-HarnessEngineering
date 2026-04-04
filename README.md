@@ -39,9 +39,63 @@ Harness Engineering 是一个工程控制框架，用于解决 "Vibe Coding" 在
 ## 快速开始
 
 1. 阅读 [METHODOLOGY.md](METHODOLOGY.md) 理解完整方法论
-2. 新项目启动时，将 `templates/` 目录复制到项目中
+2. 选择下方对应平台的安装方式
 3. 按 DCEVE 控制环（Define → Constrain → Execute → Verify → Evolve）逐步推进
 4. 开发过程中随时查阅 [QUICK-REFERENCE.md](QUICK-REFERENCE.md)
+
+## 安装
+
+### Claude Code
+
+将本仓库注册为本地 marketplace：
+
+```bash
+# 在 ~/.claude/settings.json 中添加 marketplace 和启用插件
+# extraKnownMarketplaces 中添加:
+"harness-engineering-local": {
+  "source": { "source": "directory", "path": "/path/to/oh-my-HarnessEngineering" }
+}
+# enabledPlugins 中添加:
+"harness-engineering@harness-engineering-local": true
+```
+
+重启 Claude Code 后技能自动加载。使用 `/define`、`/constrain` 等斜杠命令调用。
+
+### Cursor
+
+在 Cursor Agent chat 中：
+
+```
+/add-plugin harness-engineering
+```
+
+或搜索插件 marketplace 中的 "harness-engineering"。
+
+### Gemini CLI
+
+```bash
+gemini extensions install https://github.com/oh-my-HarnessEngineering/oh-my-HarnessEngineering
+```
+
+### Codex
+
+```bash
+git clone https://github.com/oh-my-HarnessEngineering/oh-my-HarnessEngineering.git ~/.codex/harness-engineering
+mkdir -p ~/.agents/skills
+ln -s ~/.codex/harness-engineering/skills ~/.agents/skills/harness-engineering
+```
+
+重启 Codex。详细说明见 [.codex/INSTALL.md](.codex/INSTALL.md)。
+
+### OpenCode
+
+在 `opencode.json` 中添加：
+
+```json
+{ "plugin": ["harness-engineering@git+https://github.com/oh-my-HarnessEngineering/oh-my-HarnessEngineering.git"] }
+```
+
+重启 OpenCode。详细说明见 [.opencode/INSTALL.md](.opencode/INSTALL.md)。
 
 ## 方法论来源
 
